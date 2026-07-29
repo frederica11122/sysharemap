@@ -1,54 +1,48 @@
-const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:4173';
-const clients = Number(process.env.CLIENTS || 120);
-const eventsPerClient = Number(process.env.EVENTS || 20);
-const started = performance.now();
+const base = process.env.BASE_URL || 'http://127.0.0.1:4173';
 
-async function post(clientIndex, eventIndex) {
-  const userId = `stress-${clientIndex}`;
-  const response = await fetch(`${baseUrl}/api/event`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      roomId: 'stress-room',
-      clientId: `stress-client-${clientIndex}`,
-      type: 'location',
-      payload: {
-        userId,
-        lat: 22.54 + clientIndex * 0.00001,
-        lng: 114.05 + eventIndex * 0.00001,
-        accuracy: 12,
-        recordedAt: new Date().toISOString(),
-      },
-    }),
+async function jsonRequest(path, options = {}) {
+  const response = await fetch(`${base}${path}`, {
+    ...options,
+    headers: { 'content-type': 'application/json', ...(options.headers || {}) },
   });
-  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`${response.status} ${data.error || path}`);
+  return data;
 }
 
+const owner = { id: crypto.randomUUID(), name: '压力测试房主', status: '测试中' };
+const created = await jsonRequest('/api/rooms', { method: 'POST', body: JSON.stringify({ name: '稳定性测试房间', profile: owner }) });
+const code = created.room.inviteCode;
+const members = [created.membership];
+for (let i = 0; i < 40; i += 1) {
+  const profile = { id: crypto.randomUUID(), name: `成员${i + 1}` };
+  const joined = await jsonRequest('/api/join', { method: 'POST', body: JSON.stringify({ code, profile }) });
+  members.push(joined.membership);
+}
+
+const started = performance.now();
 const jobs = [];
-for (let i = 0; i < clients; i += 1) {
-  jobs.push((async () => {
-    for (let j = 0; j < eventsPerClient; j += 1) await post(i, j);
-  })());
+for (let round = 0; round < 10; round += 1) {
+  for (let index = 0; index < members.length; index += 1) {
+    const membership = members[index];
+    jobs.push(jsonRequest('/api/event', {
+      method: 'POST',
+      body: JSON.stringify({ ...membership, clientId: `stress-${index}`, type: 'location', payload: { lat: 22.53 + index * .0001, lng: 114.05 + round * .0001, recordedAt: new Date().toISOString() } }),
+    }));
+  }
 }
-
 const results = await Promise.allSettled(jobs);
+const elapsed = performance.now() - started;
 const failed = results.filter((result) => result.status === 'rejected');
-const health = await fetch(`${baseUrl}/api/health`).then((response) => response.json());
-const state = await fetch(`${baseUrl}/api/state?roomId=stress-room`).then((response) => response.json());
-const elapsedMs = Math.round(performance.now() - started);
-const totalEvents = clients * eventsPerClient;
-
+const query = new URLSearchParams(created.membership).toString();
+const snapshot = await jsonRequest(`/api/state?${query}`, { headers: {} });
 console.log(JSON.stringify({
-  clients,
-  eventsPerClient,
-  totalEvents,
-  successfulEvents: totalEvents - failed.length * eventsPerClient,
-  failedClients: failed.length,
-  elapsedMs,
-  eventsPerSecond: Math.round(totalEvents / (elapsedMs / 1000)),
-  storedLatestLocations: Object.keys(state.locations || {}).length,
-  serverHealth: health,
-  sampleError: failed[0]?.reason?.message || null,
+  inviteCode: code,
+  members: members.length,
+  requests: jobs.length,
+  failed: failed.length,
+  elapsedMs: Math.round(elapsed),
+  requestsPerSecond: Math.round(jobs.length / (elapsed / 1000)),
+  storedLocations: Object.keys(snapshot.locations || {}).length,
 }, null, 2));
-
-if (failed.length) process.exitCode = 1;
+if (failed.length) process.exit(1);

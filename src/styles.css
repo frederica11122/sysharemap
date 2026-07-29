@@ -784,3 +784,30 @@ body.room-runtime::before { display: none; }
 /* Modal sheets must always sit above Leaflet controls, member markers and map notices. */
 .overlay { z-index: 2000; }
 .toast { z-index: 2400; }
+
+/* V0.5 dynamic rooms and invite flow */
+.map-empty-hint {
+  position: absolute;
+  z-index: 520;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 5px;
+  width: min(320px, calc(100% - 40px));
+  padding: 16px 18px;
+  text-align: center;
+  border: 1px solid rgba(77, 58, 47, .1);
+  border-radius: 18px;
+  background: rgba(255, 252, 248, .92);
+  box-shadow: var(--shadow-soft);
+  pointer-events: none;
+}
+.map-empty-hint strong { font-size: 14px; }
+.map-empty-hint span { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.room-switcher:empty { display: none; }
+.room-card { cursor: pointer; }
+.room-card:focus-visible { outline: 3px solid rgba(242,127,114,.28); outline-offset: 3px; }
+@media (max-width: 900px) {
+  .map-empty-hint { top: 42%; }
+}
