@@ -1,0 +1,14 @@
+{
+  "name": "tongpin-map-live-demo",
+  "version": "0.4.0",
+  "private": true,
+  "description": "同频地图：头像裁剪、真实地图与多人实时同步 Demo",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "lint": "node scripts/check.mjs",
+    "build": "node scripts/build.mjs",
+    "stress": "node scripts/stress-test.mjs"
+  }
+}
